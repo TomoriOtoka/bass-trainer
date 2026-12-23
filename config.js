@@ -23,19 +23,19 @@ window.CONFIG = {
 
   // Draft routine: edit freely. Keep the id stable so history stays linked.
   bass: [
-    { id: "thumb", name: "Posición del pulgar", minutes: 2, bpm: 0,
+    { id: "thumb", name: "Posición del pulgar", minutes: 3, bpm: 0,
       how: "Sin pulsar cuerdas. Apoya el pulgar plano detrás del mástil, a la altura del dedo medio. Pisa una nota, relaja y levanta. Revisa el pulgar cada vez." },
     { id: "pluck", name: "Pulsación al aire", minutes: 3, bpm: 60,
-      how: "Cuerda Mi al aire, una pulsación por clic. Alterna índice y medio. Apoya el pulgar de la mano que pulsa en la pastilla." },
+      how: "Cuerda Mi (primera) al aire, una pulsación por clic. Alterna índice y medio. Apoya el pulgar de la mano que pulsa en la pastilla." },
     { id: "steps", name: "Pasos con dos dedos", minutes: 3, bpm: 50,
-      how: "Cuerda La, trastes 5 y 6. Índice y luego medio, una nota cada dos clics. Deja el índice apoyado mientras pisa el medio." },
+      how: "Cuerda La (segunda), trastes 5 y 6. Toca con el indice el 5 y luego medio el 6, una nota cada cuatro clics (en el 1). Deja el índice apoyado mientras pisa el medio." },
     { id: "moves", name: "Cambios de nota fundamental", minutes: 3, bpm: 50,
       how: "Toma los dos primeros acordes de tu canción. Toca cada fundamental durante cuatro clics y cambia. Muévete con anticipación y llega en el tiempo 1." }
   ],
 
   song: {
     title: "High and Dry - Radiohead",
-    youtube: "",                  // paste the YouTube link here
+    youtube: "https://www.youtube.com/watch?v=7fv84nPfTH0",                  // paste the YouTube link here
     bpm: 88,                      // set to the song's real tempo
     beatsPerBar: 4,
     chords: ["Fa# (segundo traste, primera cuerda)", "La (quinto traste, primera cuerda)", "Mi (primera cuerda al aire)", "Mi (primera cuerda al aire)"]  // one entry per bar, in order
