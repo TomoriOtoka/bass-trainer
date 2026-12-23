@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Práctica de bajo</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <header>
+    <div><h1 id="hello">Práctica de bajo</h1><div class="dim" id="today"></div></div>
+    <div><div class="streak" id="streak"></div><div class="week" id="week"></div></div>
+  </header>
+  <nav id="nav">
+    <button data-tab="rhythm" aria-selected="true">A · Ritmo</button>
+    <button data-tab="bass">B · Bajo</button>
+    <button data-tab="song">C · Canción</button>
+  </nav>
+
+  <section id="menu"></section>
+
+  <section id="stage" class="card" hidden>
+    <div class="row" style="justify-content:space-between">
+      <h2 id="title"></h2><button id="stop">Detener</button>
+    </div>
+    <div class="dim" id="info"></div>
+    <div class="beats" id="beats"></div>
+    <div class="big" id="big"></div>
+    <canvas id="lane" hidden></canvas>
+    <div class="feedback" id="feedback" aria-live="polite"></div>
+    <button id="pad" hidden>TOCA AQUÍ<br><span class="dim">o pulsa Espacio</span></button>
+  </section>
+
+  <section id="result" class="card" hidden></section>
+
+  <p class="dim row" style="justify-content:space-between">
+    <span id="sync"></span>
+    <span class="row"><button id="export">Exportar mis datos</button><button id="calib">Profesor: retardo del equipo</button></span>
+  </p>
+</main>
+<script src="config.js"></script>
+<script src="core.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

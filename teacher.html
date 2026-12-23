@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vista del profesor</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <header><h1>Vista del profesor</h1></header>
+  <div class="card">
+    <div class="row">
+      <input type="password" id="key" placeholder="Clave del profesor">
+      <button class="primary" id="fetch">Cargar sincronización</button>
+      <label class="dim">o importa un archivo <input type="file" id="file" accept=".json"></label>
+    </div>
+    <div class="dim" id="status"></div>
+  </div>
+  <div id="out"></div>
+</main>
+<script src="config.js"></script>
+<script src="core.js"></script>
+<script>
+const C = window.CONFIG, $ = id => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+const card = (title, ...kids) => el("div", { className: "card" }, el("h2", { textContent: title }), ...kids);
+const table = rows => el("div", { className: "scroll" }, el("table", {}, ...rows.map((r, i) =>
+  el("tr", {}, ...r.map(c => el(i ? "td" : "th", { textContent: c ?? "" }))))));
+const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+const minutes = list => Math.round(list.reduce((s, e) => s + (e.seconds || 0), 0) / 60);
+
+// Nombre visible de cada ejercicio (los id guardados no cambian).
+const label = e => e.module === "song" ? `Canción: ${C.song.title}`
+  : `${e.module === "bass" ? "Bajo" : "Ritmo"}: ${(e.module === "bass" ? C.bass : C.rhythm.exercises).find(x => x.id === e.exercise)?.name || e.exercise}`;
+
+function render(all) {
+  // One row per id; a later copy (for example with a rating) wins.
+  const events = [...new Map(all.map(e => [e.id, e])).values()].sort((a, b) => a.at.localeCompare(b.at));
+  if (!events.length) { $("out").replaceChildren(card("Todavía no hay práctica registrada")); return; }
+  const today = Core.dayKey();
+  const span = (from, to) => events.filter(e => e.day > Core.addDays(today, -from) && e.day <= Core.addDays(today, -to));
+  const week = span(7, 0), before = span(14, 7), s = Core.streak(events, today, C.restDaysPerWeek);
+  const rhythm = list => list.filter(e => e.module === "rhythm" && e.completed);
+
+  // Is practice turning into progress? Compare the last 7 days with the 7 before.
+  const changes = C.rhythm.exercises.map(x => {
+    const pick = l => rhythm(l).filter(e => e.exercise === x.id);
+    const a = pick(before), b = pick(week);
+    if (!a.length || !b.length) return null;
+    const bpm = Math.max(...b.map(e => e.bpm)) - Math.max(...a.map(e => e.bpm));
+    const score = avg(b.map(e => e.score)) - avg(a.map(e => e.score));
+    return { better: bpm > 0 || (bpm === 0 && score >= 5), worse: bpm < 0 || (bpm === 0 && score <= -5) };
+  }).filter(Boolean);
+  const improving = changes.filter(c => c.better).length > changes.filter(c => c.worse).length;
+  const enough = minutes(week) >= C.weeklyMinutesTarget;
+  const verdict = !changes.length ? ["Aún no hay suficiente historial", "Se necesitan resultados de ritmo en cada una de las dos últimas semanas."]
+    : enough && improving ? ["Está funcionando", "Practica lo suficiente y está mejorando. Mantén el plan."]
+    : enough ? ["Cambia algo", "Dedica tiempo, pero el ritmo no mejora. Revisa los ejercicios o cómo practica."]
+    : improving ? ["Mejora con poco tiempo", "El plan funciona. Ayúdale a practicar más seguido."]
+    : ["Poca práctica", "Muy poco tiempo para evaluar el plan. Haz la rutina más corta o más fácil de empezar."];
+
+  const days = Array.from({ length: 14 }, (_, i) => Core.addDays(today, i - 13));
+  const perDay = days.map(d => minutes(events.filter(e => e.day === d)));
+  const max = Math.max(1, ...perDay);
+
+  const rows = C.rhythm.exercises.map(x => {
+    const l = rhythm(week).filter(e => e.exercise === x.id), ms = avg(l.map(e => e.meanMs));
+    return [x.name, Core.bpmFor(events, x.id, Core.addDays(today, 1), C.rhythm), l.length,
+      l.length ? Math.round(avg(l.map(e => e.score))) : "-",
+      ms === null ? "-" : `${Math.abs(Math.round(ms))} ms ${ms < 0 ? "antes" : "después"}`,
+      l.length ? `±${Math.round(avg(l.map(e => e.spreadMs)))} ms` : "-"];
+  });
+
+  const goals = C.goals.map(g => {
+    const hit = events.find(e => e.completed && (g.type === "song" ? e.module === "song" && e.rating === "kept" && e.bpm >= C.song.bpm
+      : e.exercise === g.exercise && e.bpm >= g.bpm && e.score >= g.score));
+    return [g.name, hit ? "✓ " + hit.day : "pendiente"];
+  });
+
+  const ratings = e => ({ kept: "siguió el pulso", once: "lo perdió una vez", lost: "lo perdió mucho", easy: "fácil", ok: "normal", hard: "difícil" })[e.rating] || e.rating || "";
+
+  $("out").replaceChildren(
+    card(verdict[0], el("p", { textContent: verdict[1] }),
+      el("p", { textContent: `Últimos 7 días: ${minutes(week)} de ${C.weeklyMinutesTarget} min en ${new Set(week.map(e => e.day)).size} día(s). 7 anteriores: ${minutes(before)} min. Racha ${s.current}, récord ${s.best}. Detenidos antes de terminar: ${week.filter(e => !e.completed).length} de ${week.length}.` })),
+    card("Minutos por día, últimos 14 días",
+      el("div", { className: "bars" }, ...perDay.map((m, i) => el("div", { style: `height:${m / max * 100}%`, title: `${days[i]}: ${m} min` }))),
+      el("div", { className: "dim", textContent: `${days[0]} a ${today} · barra más alta = ${max} min` })),
+    card("Ritmo, últimos 7 días", table([["Ejercicio", "Próximo BPM", "Intentos", "Puntaje medio", "Desfase", "Dispersión"], ...rows])),
+    card("Objetivos", table([["Objetivo", "Logrado"], ...goals])),
+    card("Actividad reciente", table([["Fecha", "Ejercicio", "BPM", "Seg", "Resultado"],
+      ...events.slice(-30).reverse().map(e => [new Date(e.at).toLocaleString("es"), label(e), e.bpm, e.seconds,
+        !e.completed ? "detenido antes" : e.score !== undefined ? `${e.grade} (${e.score})` : ratings(e)])])));
+}
+
+$("fetch").onclick = async () => {
+  if (!C.syncUrl) return $("status").textContent = "Primero configura syncUrl en config.js o importa un archivo.";
+  $("status").textContent = "Cargando...";
+  try {
+    const data = await (await fetch(`${C.syncUrl}?key=${encodeURIComponent($("key").value)}`)).json();
+    if (!data.ok) throw new Error(data.error);
+    $("status").textContent = `${data.events.length} registros`; render(data.events);
+  } catch (err) { $("status").textContent = "No se pudo cargar: " + err.message; }
+};
+$("file").onchange = async e => {
+  try { render(JSON.parse(await e.target.files[0].text())); $("status").textContent = "Archivo cargado"; }
+  catch { $("status").textContent = "Ese no es un archivo de práctica exportado."; }
+};
+</script>
+</body>
+</html>

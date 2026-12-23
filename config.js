@@ -1,0 +1,50 @@
+// Everything you are likely to change lives here.
+window.CONFIG = {
+  studentName: "Rechele",
+
+  // Sync (optional, see README). Leave empty to keep data on this device only.
+  syncUrl: "https://script.google.com/macros/s/AKfycbxS7LN_Wq1nrNiTNdv92_aHO2ZQ5odjyWb730n7x78wGhUTjPwD3-nNmTF20KJjTFTexw/exec",
+  writeKey: "envio-12345",
+
+  weeklyMinutesTarget: 60,   // used by the teacher view
+  restDaysPerWeek: 1,        // missed days forgiven without breaking the streak
+
+  rhythm: {
+    startBpm: 60, minBpm: 45, maxBpm: 120,
+    step: 4,          // BPM change applied the NEXT day
+    levelUpAt: 92,    // best score of the day >= this (A+) -> faster
+    easeOffAt: 50,    // best score of the day below this -> slower
+    exercises: [
+      { id: "whole",   name: "Redondas",   beats: 4, bars: 6 },
+      { id: "half",    name: "Blancas",    beats: 2, bars: 6 },
+      { id: "quarter", name: "Negras", beats: 1, bars: 4 }
+    ]
+  },
+
+  // Draft routine: edit freely. Keep the id stable so history stays linked.
+  bass: [
+    { id: "thumb", name: "Posición del pulgar", minutes: 2, bpm: 0,
+      how: "Sin pulsar cuerdas. Apoya el pulgar plano detrás del mástil, a la altura del dedo medio. Pisa una nota, relaja y levanta. Revisa el pulgar cada vez." },
+    { id: "pluck", name: "Pulsación al aire", minutes: 3, bpm: 60,
+      how: "Cuerda Mi al aire, una pulsación por clic. Alterna índice y medio. Apoya el pulgar de la mano que pulsa en la pastilla." },
+    { id: "steps", name: "Pasos con dos dedos", minutes: 3, bpm: 50,
+      how: "Cuerda La, trastes 5 y 6. Índice y luego medio, una nota cada dos clics. Deja el índice apoyado mientras pisa el medio." },
+    { id: "moves", name: "Cambios de nota fundamental", minutes: 3, bpm: 50,
+      how: "Toma los dos primeros acordes de tu canción. Toca cada fundamental durante cuatro clics y cambia. Muévete con anticipación y llega en el tiempo 1." }
+  ],
+
+  song: {
+    title: "High and Dry - Radiohead",
+    youtube: "",                  // paste the YouTube link here
+    bpm: 88,                      // set to the song's real tempo
+    beatsPerBar: 4,
+    chords: ["Fa# (segundo traste, primera cuerda)", "La (quinto traste, primera cuerda)", "Mi (primera cuerda al aire)", "Mi (primera cuerda al aire)"]  // one entry per bar, in order
+  },
+
+  // Checked automatically in the teacher view.
+  goals: [
+    { name: "Redondas: A o más a 70 BPM",   type: "rhythm", exercise: "whole",   bpm: 70, score: 85 },
+    { name: "Negras: A o más a 70 BPM", type: "rhythm", exercise: "quarter", bpm: 70, score: 85 },
+    { name: "Canción completa sin perder el pulso",   type: "song" }
+  ]
+};
