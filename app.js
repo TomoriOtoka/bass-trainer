@@ -82,10 +82,6 @@ function menu() {
     else box.append(el("p", { className: "dim", textContent: "Tu profesor todavía no ha agregado el video." }));
     box.append(el("p", { textContent: "Una nota por compás: " + s.chords.join(" · ") }));
     const speeds = el("div", { className: "row" });
-    for (const [label, f] of [["Lento", .75], ["Medio", .9], ["Velocidad real", 1]]) {
-      const bpm = Math.round(s.bpm * f);
-      speeds.append(el("button", { className: "primary", textContent: `${label} (${bpm})`, onclick: () => startSong(bpm) }));
-    }
     box.append(speeds);
   }
   $("menu").replaceChildren(box);
@@ -274,7 +270,7 @@ function rate(module, exercise, r, question, options, again) {
   $("result").replaceChildren(el("h2", { textContent: question }), el("div", { className: "row" },
     ...options.map(([label, value]) => el("button", { textContent: label, onclick: () => {
       e.rating = value; e.sent = false; save("bass.events", events); sync();
-      showResult("✓", "Guardado", "", value === "hard" || value === "lost" ? "Es útil saberlo. Inténtalo otra vez, más lento, o muéstraselo a tu profesor." : "Buen trabajo.", again);
+      showResult("✓", "Guardado", "", value === "hard" || value === "lost" ? "Es útil saberlo. Inténtalo otra vez, más lento, o muéstraselo a tu profesor (yo tomori)." : "Buen trabajo.", again);
     } }))));
   show("result");
 }
