@@ -15,9 +15,9 @@ window.CONFIG = {
     levelUpAt: 92,    // best score of the day >= this (A+) -> faster
     easeOffAt: 50,    // best score of the day below this -> slower
     exercises: [
-      { id: "whole",   name: "Redondas",   beats: 4, bars: 6 },
-      { id: "half",    name: "Blancas",    beats: 2, bars: 6 },
-      { id: "quarter", name: "Negras", beats: 1, bars: 4 }
+      { id: "whole",   name: "Redondas",   beats: 4, bars: 40 },
+      { id: "half",    name: "Blancas",    beats: 2, bars: 40 },
+      { id: "quarter", name: "Negras", beats: 1, bars: 40 }
     ]
   },
 
