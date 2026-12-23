@@ -26,7 +26,7 @@ const C = window.CONFIG, $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 const card = (title, ...kids) => el("div", { className: "card" }, el("h2", { textContent: title }), ...kids);
 const table = rows => el("div", { className: "scroll" }, el("table", {}, ...rows.map((r, i) =>
-  el("tr", {}, ...r.map(c => el(i ? "td" : "th", { textContent: c ?? "" }))))));
+  el("tr", {}, ...r.map(c => el(i ? "td" : "th", {}, c ?? ""))))));
 const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
 const minutes = list => Math.round(list.reduce((s, e) => s + (e.seconds || 0), 0) / 60);
 
@@ -34,10 +34,32 @@ const minutes = list => Math.round(list.reduce((s, e) => s + (e.seconds || 0), 0
 const label = e => e.module === "song" ? `Canción: ${C.song.title}`
   : `${e.module === "bass" ? "Bajo" : "Ritmo"}: ${(e.module === "bass" ? C.bass : C.rhythm.exercises).find(x => x.id === e.exercise)?.name || e.exercise}`;
 
+let records = [], fromSync = false, onlyDone = false;
+
+async function remove(ids, question) {
+  if (!ids.length || !confirm(question)) return;
+  if (fromSync) {
+    $("status").textContent = "Borrando...";
+    try {
+      const res = await fetch(C.syncUrl, { method: "POST", body: JSON.stringify({ action: "delete", key: $("key").value, ids }) });
+      if (!(await res.json()).ok) throw new Error("la hoja rechazó el borrado (¿actualizaste el Apps Script?)");
+    } catch (err) { $("status").textContent = "No se pudo borrar: " + err.message; return; }
+  }
+  const gone = new Set(ids);
+  render(records.filter(e => !gone.has(e.id)));
+  $("status").textContent = fromSync ? "Borrado de la hoja" : "Quitado de esta vista (el archivo no cambia)";
+}
+
+const delButton = e => el("button", { className: "del", textContent: "Borrar",
+  onclick: () => remove([e.id], "¿Borrar este registro? No se puede deshacer.") });
+
 function render(all) {
   // One row per id; a later copy (for example with a rating) wins.
-  const events = [...new Map(all.map(e => [e.id, e])).values()].sort((a, b) => a.at.localeCompare(b.at));
-  if (!events.length) { $("out").replaceChildren(card("Todavía no hay práctica registrada")); return; }
+  records = [...new Map(all.map(e => [e.id, e])).values()].sort((a, b) => a.at.localeCompare(b.at));
+  const events = records.filter(e => e.module !== "comment");
+  const comments = records.filter(e => e.module === "comment").reverse();
+  if (!records.length) { $("out").replaceChildren(card("Todavía no hay práctica registrada")); return; }
+  const unfinished = events.filter(e => !e.completed);
   const today = Core.dayKey();
   const span = (from, to) => events.filter(e => e.day > Core.addDays(today, -from) && e.day <= Core.addDays(today, -to));
   const week = span(7, 0), before = span(14, 7), s = Core.streak(events, today, C.restDaysPerWeek);
@@ -88,9 +110,18 @@ function render(all) {
       el("div", { className: "dim", textContent: `${days[0]} a ${today} · barra más alta = ${max} min` })),
     card("Ritmo, últimos 7 días", table([["Ejercicio", "Próximo BPM", "Intentos", "Puntaje medio", "Desfase", "Dispersión"], ...rows])),
     card("Objetivos", table([["Objetivo", "Logrado"], ...goals])),
-    card("Actividad reciente", table([["Fecha", "Ejercicio", "BPM", "Seg", "Resultado"],
-      ...events.slice(-30).reverse().map(e => [new Date(e.at).toLocaleString("es"), label(e), e.bpm, e.seconds,
-        !e.completed ? "detenido antes" : e.score !== undefined ? `${e.grade} (${e.score})` : ratings(e)])])));
+    card("Comentarios", comments.length ? table([["Fecha", "Ejercicio", "Comentario", ""],
+      ...comments.map(c => [c.day, label({ module: c.about, exercise: c.exercise }), c.text, delButton(c)])])
+      : el("div", { className: "dim", textContent: "Sin comentarios todavía." })),
+    card("Actividad reciente",
+      el("div", { className: "row" },
+        el("label", {}, el("input", { type: "checkbox", checked: onlyDone,
+          onchange: ev => { onlyDone = ev.target.checked; render(records); } }), " Ver solo las completadas"),
+        el("button", { textContent: `Borrar no terminadas (${unfinished.length})`, disabled: !unfinished.length,
+          onclick: () => remove(unfinished.map(e => e.id), `¿Borrar ${unfinished.length} registro(s) sin terminar? No se puede deshacer.`) })),
+      table([["Fecha", "Ejercicio", "BPM", "Seg", "Resultado", ""],
+        ...events.filter(e => !onlyDone || e.completed).slice(-30).reverse().map(e => [new Date(e.at).toLocaleString("es"), label(e), e.bpm, e.seconds,
+          !e.completed ? "detenido antes" : e.score !== undefined ? `${e.grade} (${e.score})` : ratings(e), delButton(e)])])));
 }
 
 $("fetch").onclick = async () => {
@@ -99,11 +130,11 @@ $("fetch").onclick = async () => {
   try {
     const data = await (await fetch(`${C.syncUrl}?key=${encodeURIComponent($("key").value)}`)).json();
     if (!data.ok) throw new Error(data.error);
-    $("status").textContent = `${data.events.length} registros`; render(data.events);
+    $("status").textContent = `${data.events.length} registros`; fromSync = true; render(data.events);
   } catch (err) { $("status").textContent = "No se pudo cargar: " + err.message; }
 };
 $("file").onchange = async e => {
-  try { render(JSON.parse(await e.target.files[0].text())); $("status").textContent = "Archivo cargado"; }
+  try { const data = JSON.parse(await e.target.files[0].text()); fromSync = false; render(data); $("status").textContent = "Archivo cargado"; }
   catch { $("status").textContent = "Ese no es un archivo de práctica exportado."; }
 };
 </script>

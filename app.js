@@ -8,6 +8,42 @@ const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } cat
 let events = load("bass.events", []);
 let offsetMs = load("bass.offset", 0);
 let syncing = false;
+let remote = load("bass.comments", []);   // comentarios que vienen de la hoja
+
+async function pullComments() {
+  if (!C.syncUrl) return;
+  const sentBefore = new Set(events.filter(e => e.module === "comment" && e.sent).map(e => e.id));
+  try {
+    const data = await (await fetch(`${C.syncUrl}?comments=1&key=${encodeURIComponent(C.writeKey)}`)).json();
+    if (!data.ok) return;
+    let changed = JSON.stringify(remote) !== JSON.stringify(data.events);
+    remote = data.events; save("bass.comments", remote);
+    // Lo que ya se envió y no está en la hoja fue borrado por el profesor.
+    const ids = new Set(remote.map(e => e.id));
+    const before = events.length;
+    events = events.filter(e => !sentBefore.has(e.id) || ids.has(e.id));
+    changed ||= events.length !== before; save("bass.events", events);
+    if (changed && !$("menu").hidden && tab !== "song" && !$("menu").querySelector("details[open]")) menu();
+  } catch { /* sin conexión: se usan los guardados */ }
+}
+
+const commentsFor = (about, exercise) => [...new Map([...remote, ...events]
+  .filter(e => e.module === "comment" && e.about === about && e.exercise === exercise)
+  .map(e => [e.id, e])).values()].sort((a, b) => a.at.localeCompare(b.at));
+
+const commentList = list => el("div", {}, ...list.map(c =>
+  el("p", { className: "comment" }, el("span", { className: "dim", textContent: c.day + " · " }), c.text)));
+
+function commentBox(about, exercise) {
+  const list = el("div", {}, commentList(commentsFor(about, exercise)));
+  const input = el("textarea", { rows: 2, maxLength: 500, placeholder: "Escribe un comentario sobre este ejercicio" });
+  const button = el("button", { textContent: "Guardar comentario", onclick: () => {
+    const text = input.value.trim(); if (!text) return;
+    record({ module: "comment", about, exercise, text });
+    input.value = ""; list.replaceChildren(commentList(commentsFor(about, exercise)));
+  } });
+  return el("div", { className: "comments" }, list, input, button);
+}
 
 function record(data) {
   const e = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
@@ -51,9 +87,32 @@ function header() {
 
 // ---------- menus ----------
 let tab = "rhythm";
-const exRow = (name, detail, label, onclick) => el("div", { className: "ex" },
-  el("div", {}, el("strong", { textContent: name }), el("div", { className: "dim", textContent: detail })),
-  el("button", { className: "primary", textContent: label, onclick }));
+function exRow(about, id, name, detail, label, onclick, extra) {
+  const notes = commentsFor(about, id);
+  const info = el("div", {}, el("strong", { textContent: name }), el("div", { className: "dim", textContent: detail }));
+  if (notes.length) info.append(el("details", {}, el("summary", { textContent: `💬 Comentarios (${notes.length})` }), commentList(notes)));
+  const buttons = el("div", { className: "row actions" });
+  if (extra) buttons.append(extra);
+  buttons.append(el("button", { className: "primary", textContent: label, onclick }));
+  return el("div", { className: "ex" }, info, buttons);
+}
+
+// Devuelve el reproductor y el enlace, o null si no hay un enlace válido.
+function video(url, title) {
+  const id = ((url || "").match(/(?:youtu\.be\/|v=|shorts\/|embed\/)([\w-]{11})/) || [])[1];
+  if (!id) return null;
+  return [el("iframe", { src: `https://www.youtube.com/embed/${id}`, title, allowFullscreen: true,
+                         allow: "encrypted-media; picture-in-picture", referrerPolicy: "strict-origin-when-cross-origin" }),
+          el("a", { href: url, target: "_blank", rel: "noopener", textContent: "Abrir en YouTube", className: "dim" })];
+}
+
+function tutorial(x) {
+  $("result").replaceChildren(el("h2", { textContent: "Tutorial: " + x.name }), ...video(x.video, x.name),
+    el("p", { textContent: x.how }),
+    el("div", { className: "row" }, el("button", { className: "primary", textContent: "Empezar", onclick: () => startBass(x) }),
+                                    el("button", { textContent: "Volver", onclick: home })));
+  show("result");
+}
 
 function menu() {
   const today = Core.dayKey(), box = el("div", { className: "card" });
@@ -63,26 +122,32 @@ function menu() {
     for (const x of C.rhythm.exercises) {
       const bpm = Core.bpmFor(events, x.id, today, C.rhythm);
       const best = Math.max(-1, ...events.filter(e => e.exercise === x.id && e.day === today && e.completed).map(e => e.score));
-      box.append(exRow(x.name, `${bpm} BPM` + (best >= 0 ? ` · mejor de hoy ${Core.grade(best)} (${best})` : ""), "Tocar", () => startRhythm(x, bpm)));
+      box.append(exRow("rhythm", x.id, x.name, `${bpm} BPM` + (best >= 0 ? ` · mejor de hoy ${Core.grade(best)} (${best})` : ""), "Tocar", () => startRhythm(x, bpm)));
     }
   } else if (tab === "bass") {
     box.append(el("h2", { textContent: "Práctica de bajo" }),
       el("div", { className: "dim", textContent: "Ve despacio. Una nota limpia importa más que una rápida." }));
     for (const x of C.bass) {
       const done = events.some(e => e.module === "bass" && e.exercise === x.id && e.day === today && e.completed);
-      box.append(exRow((done ? "✓ " : "") + x.name, `${x.minutes} min` + (x.bpm ? ` · ${x.bpm} BPM` : ""), "Empezar", () => startBass(x)));
+      const ready = !!video(x.video, x.name);
+      const help = el("button", { textContent: ready ? "▶ Tutorial" : "Tutorial (pronto)", disabled: !ready, onclick: () => tutorial(x) });
+      box.append(exRow("bass", x.id, (done ? "✓ " : "") + x.name, `${x.minutes} min` + (x.bpm ? ` · ${x.bpm} BPM` : ""), "Empezar", () => startBass(x), help));
     }
   } else {
     const s = C.song;
     box.append(el("h2", { textContent: s.title }));
-    const id = (s.youtube.match(/(?:youtu\.be\/|v=|shorts\/|embed\/)([\w-]{11})/) || [])[1];
-    if (id) box.append(el("iframe", { src: `https://www.youtube.com/embed/${id}`, title: s.title, allowFullscreen: true,
-                                      allow: "encrypted-media; picture-in-picture", referrerPolicy: "strict-origin-when-cross-origin" }),
-                       el("a", { href: s.youtube, target: "_blank", rel: "noopener", textContent: "Abrir en YouTube", className: "dim" }));
+    const player = video(s.youtube, s.title);
+    if (player) box.append(...player);
     else box.append(el("p", { className: "dim", textContent: "Tu profesor todavía no ha agregado el video." }));
     box.append(el("p", { textContent: "Una nota por compás: " + s.chords.join(" · ") }));
     const speeds = el("div", { className: "row" });
+    for (const [label, f] of [["Lento", .75], ["Medio", .9], ["Velocidad real", 1]]) {
+      const bpm = Math.round(s.bpm * f);
+      speeds.append(el("button", { className: "primary", textContent: `${label} (${bpm})`, onclick: () => startSong(bpm) }));
+    }
     box.append(speeds);
+    const notes = commentsFor("song", "song");
+    if (notes.length) box.append(el("h2", { textContent: "Comentarios", style: "margin-top:14px" }), commentList(notes));
   }
   $("menu").replaceChildren(box);
 }
@@ -91,7 +156,7 @@ function show(which) {
   for (const id of ["menu", "stage", "result"]) $(id).hidden = id !== which;
   $("nav").hidden = which === "stage";
 }
-function home() { show("menu"); header(); menu(); }
+function home() { show("menu"); header(); menu(); pullComments(); }
 $("nav").onclick = e => {
   const t = e.target.dataset.tab; if (!t) return;
   tab = t; [...$("nav").children].forEach(b => b.setAttribute("aria-selected", b.dataset.tab === t));
@@ -147,8 +212,9 @@ function halt() {
   return r;
 }
 
-function openStage(title, info, beatsPerBar, rhythm) {
+function openStage(title, info, beatsPerBar, rhythm, about, exercise) {
   show("stage");
+  $("notes").replaceChildren(commentList(commentsFor(about, exercise).slice(-3)));
   $("title").textContent = title; $("info").textContent = info;
   $("big").textContent = ""; $("feedback").textContent = "";
   $("lane").hidden = $("pad").hidden = !rhythm;
@@ -157,7 +223,7 @@ function openStage(title, info, beatsPerBar, rhythm) {
 
 // ---------- module A ----------
 async function startRhythm(x, bpm) {
-  openStage(x.name, `${bpm} BPM · ${x.beats === 1 ? "toca en cada clic" : `toca una vez cada ${x.beats} clics, empezando en el naranja`}`, 4, true);
+  openStage(x.name, `${bpm} BPM · ${x.beats === 1 ? "toca en cada clic" : `toca una vez cada ${x.beats} clics, empezando en el naranja`}`, 4, true, "rhythm", x.id);
   const total = 4 + x.bars * 4, targetBeats = [];
   for (let b = 4; b < total; b += x.beats) targetBeats.push(b);
   const r = await startClock({
@@ -216,23 +282,24 @@ function finishRhythm(completed, stopped) {
     : res.spreadMs > 60 ? "Mueve la cabeza con el clic para afirmar el pulso." : "Estable. Esa es justo la sensación que debes mantener.";
   const up = res.score >= C.rhythm.levelUpAt ? "Mañana irá un poco más rápido. " : "";
   showResult(res.grade, `${res.score} / 100`, `${res.hits} aciertos · ${res.misses} fallos · ${res.extras} de más`, up + tip,
-             () => startRhythm(r.x, r.bpm));
+             () => startRhythm(r.x, r.bpm), "rhythm", r.x.id);
 }
 
-function showResult(big, line, detail, tip, again) {
+function showResult(big, line, detail, tip, again, about, exercise) {
   $("result").replaceChildren(
     el("div", { className: "big", textContent: big }),
     el("p", { textContent: line, style: "text-align:center" }),
     el("p", { className: "dim", textContent: detail, style: "text-align:center" }),
     el("p", { textContent: tip }),
     el("div", { className: "row" }, el("button", { className: "primary", textContent: "Repetir", onclick: again }),
-                                    el("button", { textContent: "Volver", onclick: home })));
+                                    el("button", { textContent: "Volver", onclick: home })),
+    commentBox(about, exercise));
   show("result");
 }
 
 // ---------- modules B and C ----------
 async function startBass(x) {
-  openStage(x.name, x.how, 4, false);
+  openStage(x.name, x.how, 4, false, "bass", x.id);
   const bpm = x.bpm || 60, total = Math.ceil(x.minutes * 60 / (60 / bpm) / 4) * 4;
   const r = await startClock({
     bpm, beatsPerBar: 4, totalBeats: total,
@@ -249,13 +316,14 @@ async function startBass(x) {
 
 async function startSong(bpm) {
   const s = C.song, n = s.beatsPerBar;
-  openStage(s.title, `${bpm} BPM · pulsa una vez en cada tiempo naranja`, n, false);
+  openStage(s.title, `${bpm} BPM · pulsa una vez en cada tiempo naranja`, n, false, "song", "song");
   const r = await startClock({
     bpm, beatsPerBar: n, totalBeats: n * (s.chords.length * 4 + 1),   // count-in + 4 times through
     onBeat: b => {
       const bar = Math.floor(b / n) - 1;
-      $("big").textContent = bar < 0 ? n - b : s.chords[bar % s.chords.length];
-      $("feedback").textContent = b >= n * s.chords.length * 4 ? "" : "Siguiente: " + s.chords[(bar + 1) % s.chords.length];
+      const [, note, where] = (bar < 0 ? String(n - b) : s.chords[bar % s.chords.length]).match(/^([^(]*)(.*)$/);
+      $("big").replaceChildren(note.trim(), el("small", { textContent: where }));
+      $("feedback").textContent = b >= n * s.chords.length * 4 ? "" : "Siguiente: " + s.chords[(bar + 1) % s.chords.length].split("(")[0];
     },
     onDone: () => rate("song", "song", lastRun, "¿Seguiste el clic?",
                        [["Sí, todo el tiempo", "kept"], ["Lo perdí una vez", "once"], ["Lo perdí mucho", "lost"]], () => startSong(bpm))
@@ -270,7 +338,7 @@ function rate(module, exercise, r, question, options, again) {
   $("result").replaceChildren(el("h2", { textContent: question }), el("div", { className: "row" },
     ...options.map(([label, value]) => el("button", { textContent: label, onclick: () => {
       e.rating = value; e.sent = false; save("bass.events", events); sync();
-      showResult("✓", "Guardado", "", value === "hard" || value === "lost" ? "Es útil saberlo. Inténtalo otra vez, más lento, o muéstraselo a tu profesor (yo tomori)." : "Buen trabajo.", again);
+      showResult("✓", "Guardado", "", value === "hard" || value === "lost" ? "Es útil saberlo. Inténtalo otra vez, más lento, o muéstraselo a tu profesor (yo tomori)." : "Buen trabajo.", again, module, exercise);
     } }))));
   show("result");
 }
@@ -288,14 +356,15 @@ $("stop").onclick = stop;
 addEventListener("keydown", e => { if (e.key === "Escape" && run) stop(); });
 document.addEventListener("visibilitychange", () => { if (document.hidden && run) stop(); });
 
-$("export").onclick = () => {
+if ($("export")) $("export").onclick = () => {
   const a = el("a", { href: URL.createObjectURL(new Blob([JSON.stringify(events)], { type: "application/json" })),
                       download: `practice-${Core.dayKey()}.json` });
   a.click();
 };
-$("calib").onclick = () => {
+if ($("calib")) $("calib").onclick = () => {
   const v = prompt("Retardo de audio de este dispositivo en ms (0 a 400).\nSúbelo si TÚ tocas a tiempo pero la app dice que vas tarde (típico con Bluetooth).", offsetMs);
   if (v !== null && isFinite(v)) { offsetMs = Math.max(-200, Math.min(400, Math.round(+v))); save("bass.offset", offsetMs); }
 };
 addEventListener("online", sync);
-home(); sync();
+home(); sync().then(pullComments);
+addEventListener("focus", pullComments);

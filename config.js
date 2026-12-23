@@ -24,12 +24,16 @@ window.CONFIG = {
   // Draft routine: edit freely. Keep the id stable so history stays linked.
   bass: [
     { id: "thumb", name: "Posición del pulgar", minutes: 3, bpm: 0,
+      video: "",   // enlace de YouTube de tu tutorial
       how: "Sin pulsar cuerdas. Apoya el pulgar plano detrás del mástil, a la altura del dedo medio. Pisa una nota, relaja y levanta. Revisa el pulgar cada vez." },
     { id: "pluck", name: "Pulsación al aire", minutes: 3, bpm: 60,
+      video: "",   // enlace de YouTube de tu tutorial
       how: "Cuerda Mi (primera) al aire, una pulsación por clic. Alterna índice y medio. Apoya el pulgar de la mano que pulsa en la pastilla." },
     { id: "steps", name: "Pasos con dos dedos", minutes: 3, bpm: 50,
+      video: "",   // enlace de YouTube de tu tutorial
       how: "Cuerda La (segunda), trastes 5 y 6. Toca con el indice el 5 y luego medio el 6, una nota cada cuatro clics (en el 1). Deja el índice apoyado mientras pisa el medio." },
     { id: "moves", name: "Cambios de nota fundamental", minutes: 3, bpm: 50,
+      video: "",   // enlace de YouTube de tu tutorial
       how: "Toma los dos primeros acordes de tu canción. Toca cada fundamental durante cuatro clics y cambia. Muévete con anticipación y llega en el tiempo 1." }
   ],
 
