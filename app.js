@@ -8,28 +8,50 @@ const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } cat
 let events = load("bass.events", []);
 let offsetMs = load("bass.offset", 0);
 let syncing = false;
-let remote = load("bass.comments", []);   // comentarios que vienen de la hoja
+// Clave personal del estudiante: llega en el enlace (#clave=...) y no está en el repositorio.
+let studentKey = load("bass.studentKey", "");
+function readKey() {
+  const found = new URLSearchParams(location.hash.slice(1)).get("clave");
+  if (found) { studentKey = found; save("bass.studentKey", found); }
+}
+readKey();
 
-async function pullComments() {
-  if (!C.syncUrl) return;
-  const sentBefore = new Set(events.filter(e => e.module === "comment" && e.sent).map(e => e.id));
-  try {
-    const data = await (await fetch(`${C.syncUrl}?comments=1&key=${encodeURIComponent(C.writeKey)}`)).json();
-    if (!data.ok) return;
-    let changed = JSON.stringify(remote) !== JSON.stringify(data.events);
-    remote = data.events; save("bass.comments", remote);
-    // Lo que ya se envió y no está en la hoja fue borrado por el profesor.
-    const ids = new Set(remote.map(e => e.id));
-    const before = events.length;
-    events = events.filter(e => !sentBefore.has(e.id) || ids.has(e.id));
-    changed ||= events.length !== before; save("bass.events", events);
-    if (changed && !$("menu").hidden && tab !== "song" && !$("menu").querySelector("details[open]")) menu();
-  } catch { /* sin conexión: se usan los guardados */ }
+function syncNotice(text) {
+  const button = el("button", { textContent: "Ingresar mi clave", onclick: () => {
+    const v = prompt("Escribe la clave que te dio tu profesor:");
+    if (v?.trim()) { studentKey = v.trim(); save("bass.studentKey", studentKey); pull(); }
+  } });
+  $("restore").replaceChildren(...(text ? [el("span", { textContent: text + " " }), button] : []));
 }
 
-const commentsFor = (about, exercise) => [...new Map([...remote, ...events]
-  .filter(e => e.module === "comment" && e.about === about && e.exercise === exercise)
-  .map(e => [e.id, e])).values()].sort((a, b) => a.at.localeCompare(b.at));
+// Trae todo el historial de la hoja, para que la racha sea igual en cualquier dispositivo.
+async function pull() {
+  if (!C.syncUrl) return;
+  if (!studentKey) return syncNotice("Para ver tu racha en todos tus dispositivos, abre tu enlace personal.");
+  const sentBefore = new Set(events.filter(e => e.module === "comment" && e.sent).map(e => e.id));
+  try {
+    const data = await (await fetch(`${C.syncUrl}?student=1&key=${encodeURIComponent(studentKey)}`, { cache: "no-store" })).json();
+    if (!data.ok) return syncNotice("Tu clave no funcionó.");
+    syncNotice("");
+    const before = JSON.stringify(events);
+    const remote = new Map(data.events.map(e => [e.id, e]));       // la copia más nueva gana
+    const deleted = new Set(data.deleted);
+    // Solo se quita lo que el profesor borró; lo pendiente de envío se conserva.
+    events = events.filter(e => !deleted.has(e.id) && !(sentBefore.has(e.id) && !remote.has(e.id)));
+    const local = new Map(events.map(e => [e.id, e]));
+    for (const [id, e] of remote) {
+      if (!local.has(id)) events.push({ ...e, sent: true });
+      else if (local.get(id).sent) Object.assign(local.get(id), e, { sent: true });
+    }
+    events.sort((a, b) => a.at.localeCompare(b.at));
+    save("bass.events", events);
+    header();
+    if (before !== JSON.stringify(events) && !$("menu").hidden && tab !== "song" && !$("menu").querySelector("details[open]")) menu();
+  } catch { syncNotice(""); /* sin conexión: se usa lo guardado */ }
+}
+
+const commentsFor = (about, exercise) => events
+  .filter(e => e.module === "comment" && e.about === about && e.exercise === exercise);
 
 const commentList = list => el("div", {}, ...list.map(c =>
   el("p", { className: "comment" }, el("span", { className: "dim", textContent: c.day + " · " }), c.text)));
@@ -156,7 +178,7 @@ function show(which) {
   for (const id of ["menu", "stage", "result"]) $(id).hidden = id !== which;
   $("nav").hidden = which === "stage";
 }
-function home() { show("menu"); header(); menu(); pullComments(); }
+function home() { show("menu"); header(); menu(); pull(); }
 $("nav").onclick = e => {
   const t = e.target.dataset.tab; if (!t) return;
   tab = t; [...$("nav").children].forEach(b => b.setAttribute("aria-selected", b.dataset.tab === t));
@@ -366,5 +388,7 @@ if ($("calib")) $("calib").onclick = () => {
   if (v !== null && isFinite(v)) { offsetMs = Math.max(-200, Math.min(400, Math.round(+v))); save("bass.offset", offsetMs); }
 };
 addEventListener("online", sync);
-home(); sync().then(pullComments);
-addEventListener("focus", pullComments);
+home(); sync().then(pull);
+addEventListener("focus", pull);
+addEventListener("online", pull);
+addEventListener("hashchange", () => { readKey(); pull(); });
